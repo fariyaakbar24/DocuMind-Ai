@@ -61,7 +61,7 @@ app.add_middleware(
 
     CORSMiddleware,
 
-    allow_origins=[
+    allow_origins=["https://docu-mind-ai-c4y8.vercel.app", 
         "http://localhost:5173",
         "http://127.0.0.1:5173"
     ],
