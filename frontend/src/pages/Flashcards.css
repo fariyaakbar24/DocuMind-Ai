@@ -1,0 +1,295 @@
+
+.fc-page {
+  max-width: 1000px;
+  margin: auto;
+  padding: 24px;
+  color: #f1eff9;
+}
+
+.fc-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.fc-heading h1 {
+  font-size: 30px;
+  margin: 0;
+}
+
+.fc-heading p,
+.fc-muted {
+  color: #a3a0b5;
+  font-size: 14px;
+}
+
+.fc-icon {
+  background: #a78bfa20;
+  color: #a78bfa;
+  padding: 16px;
+  border-radius: 18px;
+}
+
+.fc-panel {
+  background: #1b1d27;
+  border: 1px solid #2b2d38;
+  border-radius: 20px;
+  padding: 26px;
+  margin-bottom: 24px;
+}
+
+.fc-panel h2 {
+  margin: 0 0 10px;
+}
+
+.fc-document {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #a78bfa;
+  background: #a78bfa10;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+
+.fc-page label {
+  display: block;
+  font-size: 13px;
+  color: #c7c4d6;
+  margin-bottom: 8px;
+}
+
+.fc-page input,
+.fc-page select {
+  width: 100%;
+  background: #101116;
+  border: 1px solid #363846;
+  border-radius: 10px;
+  padding: 13px;
+  color: #f1eff9;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.fc-page input:focus,
+.fc-page select:focus {
+  border-color: #a78bfa;
+}
+
+.fc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.fc-page button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  font: inherit;
+  border-radius: 12px;
+  transition: background 0.2s;
+}
+
+.fc-page button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fc-primary {
+  width: 100%;
+  margin-top: 24px;
+  padding: 15px;
+  border: none;
+  background: #a78bfa;
+  color: #101116;
+  font-weight: 700 !important;
+}
+
+.fc-primary:hover:not(:disabled) {
+  background: #c4b5fd;
+}
+
+.fc-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fc-stats div {
+  background: #101116;
+  padding: 16px;
+  border-radius: 14px;
+}
+
+.fc-stats span {
+  display: block;
+  font-size: 13px;
+  color: #a3a0b5;
+}
+
+.fc-stats strong {
+  display: block;
+  font-size: 28px;
+  margin-top: 6px;
+}
+
+.fc-green {
+  color: #6ee7b7;
+}
+
+.fc-orange {
+  color: #fbbf24;
+}
+
+.fc-progress {
+  height: 7px;
+  background: #30303d;
+  border-radius: 20px;
+  overflow: hidden;
+  margin: 24px 0 16px;
+}
+
+.fc-progress div {
+  height: 100%;
+  background: #a78bfa;
+  transition: width 0.3s;
+}
+
+.fc-counter {
+  text-align: center;
+  color: #a3a0b5;
+  margin-bottom: 16px;
+}
+
+.fc-page .fc-card {
+  width: 100%;
+  min-height: 300px;
+  padding: 32px;
+  background: #161720;
+  border: 1px solid #49405f;
+  color: #f1eff9;
+  flex-direction: column;
+  gap: 26px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.fc-page .fc-answer {
+  background: #142720;
+  border-color: #34664f;
+}
+
+.fc-card h2 {
+  font-size: clamp(18px, 3vw, 25px);
+  line-height: 1.6;
+}
+
+.fc-card-label {
+  color: #a78bfa;
+  letter-spacing: 3px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.fc-answer .fc-card-label {
+  color: #6ee7b7;
+}
+
+.fc-source {
+  text-align: center;
+  color: #a3a0b5;
+  font-size: 13px;
+  margin: 16px 0;
+}
+
+.fc-navigation,
+.fc-rating {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.fc-navigation button,
+.fc-reset {
+  padding: 12px 18px;
+  background: #252633;
+  border: 1px solid #363846;
+  color: #f1eff9;
+}
+
+.fc-rating button {
+  padding: 12px 20px;
+  border: none;
+}
+
+.fc-again {
+  background: #ef444420;
+  color: #fca5a5;
+}
+
+.fc-known {
+  background: #22c55e20;
+  color: #86efac;
+}
+
+.fc-reset {
+  margin: 24px auto 0;
+}
+
+.fc-error {
+  color: #fca5a5;
+  margin-top: 16px;
+}
+
+.fc-complete {
+  color: #6ee7b7;
+  text-align: center;
+  margin-top: 20px;
+}
+
+.fc-spin {
+  animation: fc-spin 1s linear infinite;
+}
+
+@keyframes fc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 600px) {
+  .fc-page {
+    padding: 12px;
+  }
+
+  .fc-panel {
+    padding: 16px;
+  }
+
+  .fc-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .fc-stats div {
+    padding: 10px;
+  }
+
+  .fc-page .fc-card {
+    padding: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-page * {
+    transition: none !important;
+  }
+}
