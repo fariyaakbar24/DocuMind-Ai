@@ -1,3 +1,4 @@
+from pdf_storage import save_pdf, pdf_exists, delete_pdf
 
 from fastapi import (
     FastAPI,
@@ -216,15 +217,7 @@ def upload_pdf(
 
         if existing_document:
 
-            existing_path = (
-
-                UPLOAD_DIR
-                / existing_document["stored_filename"]
-
-            )
-
-
-            if not existing_path.is_file():
+            if not pdf_exists(existing_document["id"]):
 
                 raise HTTPException(
 
@@ -336,14 +329,13 @@ def upload_pdf(
 
         stored_filename = f"{document_id}.pdf"
 
-        file_path = UPLOAD_DIR / stored_filename
 
 
         # Save PDF and user ownership
 
         try:
 
-            file_path.write_bytes(content)
+            save_pdf(document_id, file.filename, content)
 
 
             store_chunks(
@@ -404,7 +396,7 @@ def upload_pdf(
 
             try:
 
-                file_path.unlink(missing_ok=True)
+                delete_pdf(document_id)
 
             except Exception as cleanup_error:
 

@@ -1,86 +1,175 @@
+import math
+import heapq
 
-import chromadb
+from pymongo import ReplaceOne
+from mongodb import chunks_collection
 from embeddings import generate_embeddings
-from pathlib import Path
 
-db_path = Path(__file__).parent / "chroma_db"
 
-client = chromadb.PersistentClient(
-    path=str(db_path)
+chunks_collection.create_index("document_id")
+
+chunks_collection.create_index(
+    [("document_id", 1), ("chunk_index", 1)],
+    unique=True
 )
 
-collection = client.get_or_create_collection(
-    name="documind_documents"
-)
 
+# Compatibility with existing routes
+
+class VectorCollection:
+
+    def delete(self, where):
+        document_id = where["document_id"]
+
+        return chunks_collection.delete_many({
+            "document_id": document_id
+        })
+
+
+collection = VectorCollection()
+
+
+# Cosine similarity
+
+def cosine_similarity(a, b):
+
+    if len(a) != len(b):
+        raise ValueError("Vector dimensions mismatch")
+
+    dot = sum(x * y for x, y in zip(a, b))
+
+    norm_a = math.sqrt(sum(x * x for x in a))
+    norm_b = math.sqrt(sum(y * y for y in b))
+
+    if not norm_a or not norm_b:
+        return 0.0
+
+    return dot / (norm_a * norm_b)
+
+
+# Store document chunks
 
 def store_chunks(document_id, chunks):
 
-    texts = [chunk["text"] for chunk in chunks]
+    for start in range(0, len(chunks), 32):
 
-    embeddings = generate_embeddings(texts)
+        batch = chunks[start:start + 32]
 
-    ids = [
-        f"{document_id}_{i}"
-        for i in range(len(chunks))
-    ]
+        texts = [
+            chunk["text"]
+            for chunk in batch
+        ]
 
-    metadatas = [
-        {
-            "document_id": document_id,
-            "page": chunk["page"]
-        }
-        for chunk in chunks
-    ]
+        embeddings = generate_embeddings(texts)
 
-    collection.upsert(
-        ids=ids,
-        documents=texts,
-        embeddings=embeddings,
-        metadatas=metadatas
-    )
+        if len(embeddings) != len(batch):
+            raise ValueError("Embedding count mismatch")
 
+        operations = []
+
+        for index, (chunk, embedding) in enumerate(
+            zip(batch, embeddings),
+            start=start
+        ):
+
+            if len(embedding) != 768:
+                raise ValueError("Invalid embedding dimensions")
+
+            document = {
+                "document_id": document_id,
+                "chunk_index": index,
+                "text": chunk["text"],
+                "page": chunk["page"],
+                "embedding": embedding
+            }
+
+            operations.append(
+                ReplaceOne(
+                    {
+                        "document_id": document_id,
+                        "chunk_index": index
+                    },
+                    document,
+                    upsert=True
+                )
+            )
+
+        if operations:
+            chunks_collection.bulk_write(operations)
+
+    chunks_collection.delete_many({
+        "document_id": document_id,
+        "chunk_index": {"$gte": len(chunks)}
+    })
+
+
+# Search relevant chunks
 
 def search_chunks(document_id, question, limit=5):
 
-    question_embedding = generate_embeddings(
-        [question]
-    )
+    if limit <= 0:
+        raise ValueError("Invalid search limit")
 
-    results = collection.query(
-        query_embeddings=question_embedding,
-        n_results=limit,
-        where={"document_id": document_id}
-    )
+    query_embedding = generate_embeddings(
+        [question],
+        task_type="RETRIEVAL_QUERY"
+    )[0]
 
-    return results
+    cursor = chunks_collection.find(
+        {"document_id": document_id},
+        {"_id": 0}
+    ).batch_size(32)
 
+    best = []
 
-if __name__ == "__main__":
+    try:
 
-    chunks = [
-        {
-            "page": 1,
-            "text": "The Earth revolves around the Sun."
-        },
-        {
-            "page": 2,
-            "text": "Python is a programming language."
-        },
-        {
-            "page": 3,
-            "text": "Plants produce food through photosynthesis."
-        }
-    ]
+        for chunk in cursor:
 
-    store_chunks("test_document", chunks)
+            score = cosine_similarity(
+                query_embedding,
+                chunk["embedding"]
+            )
 
-    results = search_chunks(
-        "test_document",
-        "How do plants make food?",
-        limit=1
-    )
+            item = (
+                score,
+                chunk["chunk_index"],
+                chunk["text"],
+                chunk["page"]
+            )
 
-    print("Search Result:")
-    print(results["documents"][0])
-    print("Page:", results["metadatas"][0][0]["page"])
+            if len(best) < limit:
+                heapq.heappush(best, item)
+
+            elif item > best[0]:
+                heapq.heapreplace(best, item)
+
+    finally:
+        cursor.close()
+
+    results = sorted(best, reverse=True)
+
+    return {
+        "ids": [[
+            f"{document_id}_{item[1]}"
+            for item in results
+        ]],
+
+        "documents": [[
+            item[2]
+            for item in results
+        ]],
+
+        "metadatas": [[
+            {
+                "document_id": document_id,
+                "page": item[3]
+            }
+            for item in results
+        ]],
+
+        "distances": [[
+            1 - item[0]
+            for item in results
+        ]]
+    }

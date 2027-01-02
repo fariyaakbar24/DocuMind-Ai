@@ -1,443 +1,158 @@
-
-import sqlite3
+import re
 
 from pathlib import Path
 from datetime import datetime, timezone
-from contextlib import contextmanager
-
+from mongodb import documents_collection
 
 BASE_DIR = Path(__file__).resolve().parent
 
-DB_PATH = BASE_DIR / "documind.db"
-
 UPLOAD_DIR = BASE_DIR / "uploads"
-
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
-# Database connection
-
-@contextmanager
-def get_connection():
-
-    conn = sqlite3.connect(
-        str(DB_PATH),
-        timeout=30
-    )
-
-    conn.row_factory = sqlite3.Row
-
-    try:
-
-        yield conn
-
-        conn.commit()
-
-    except Exception:
-
-        conn.rollback()
-
-        raise
-
-    finally:
-
-        conn.close()
-
-
-# Initialize database and preserve old documents
-
 def init_db():
 
-    with get_connection() as conn:
-
-        conn.execute("BEGIN IMMEDIATE")
-
-        conn.execute("""
-
-            CREATE TABLE IF NOT EXISTS documents (
-
-                id TEXT PRIMARY KEY,
-
-                user_id TEXT,
-
-                filename TEXT NOT NULL,
-
-                stored_filename TEXT NOT NULL UNIQUE,
-
-                total_pages INTEGER NOT NULL,
-
-                total_chunks INTEGER NOT NULL,
-
-                file_size INTEGER NOT NULL,
-
-                file_hash TEXT NOT NULL,
-
-                uploaded_at TEXT NOT NULL,
-
-                UNIQUE(user_id, file_hash)
-
-            )
-
-        """)
-
-
-        columns = conn.execute(
-
-            "PRAGMA table_info(documents)"
-
-        ).fetchall()
-
-
-        column_names = [
-            column["name"]
-            for column in columns
-        ]
-
-
-        # Migrate old database without deleting PDFs
-
-        if "user_id" not in column_names:
-
-            conn.execute("""
-
-                ALTER TABLE documents
-
-                RENAME TO documents_legacy_migration
-
-            """)
-
-
-            conn.execute("""
-
-                CREATE TABLE documents (
-
-                    id TEXT PRIMARY KEY,
-
-                    user_id TEXT,
-
-                    filename TEXT NOT NULL,
-
-                    stored_filename TEXT NOT NULL UNIQUE,
-
-                    total_pages INTEGER NOT NULL,
-
-                    total_chunks INTEGER NOT NULL,
-
-                    file_size INTEGER NOT NULL,
-
-                    file_hash TEXT NOT NULL,
-
-                    uploaded_at TEXT NOT NULL,
-
-                    UNIQUE(user_id, file_hash)
-
-                )
-
-            """)
-
-
-            conn.execute("""
-
-                INSERT INTO documents (
-
-                    id,
-                    user_id,
-                    filename,
-                    stored_filename,
-                    total_pages,
-                    total_chunks,
-                    file_size,
-                    file_hash,
-                    uploaded_at
-
-                )
-
-                SELECT
-
-                    id,
-                    NULL,
-                    filename,
-                    stored_filename,
-                    total_pages,
-                    total_chunks,
-                    file_size,
-                    file_hash,
-                    uploaded_at
-
-                FROM documents_legacy_migration
-
-            """)
-
-
-            conn.execute(
-
-                "DROP TABLE documents_legacy_migration"
-
-            )
-
-
-        conn.execute("""
-
-            CREATE INDEX IF NOT EXISTS
-
-            idx_documents_user_id
-
-            ON documents(user_id)
-
-        """)
-
-
-    print("DocuMind database initialized successfully.")
-
-
-# Save document for a specific user
-
-def save_document(
-
-    document_id,
-
-    filename,
-
-    stored_filename,
-
-    total_pages,
-
-    total_chunks,
-
-    file_size,
-
-    file_hash,
-
-    user_id
-
-):
-
-    uploaded_at = datetime.now(
-        timezone.utc
-    ).isoformat()
-
-
-    with get_connection() as conn:
-
-        conn.execute("""
-
-            INSERT INTO documents (
-
-                id,
-                user_id,
-                filename,
-                stored_filename,
-                total_pages,
-                total_chunks,
-                file_size,
-                file_hash,
-                uploaded_at
-
-            )
-
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-
-        """, (
-
-            document_id,
-
-            user_id,
-
-            filename,
-
-            stored_filename,
-
-            total_pages,
-
-            total_chunks,
-
-            file_size,
-
-            file_hash,
-
-            uploaded_at
-
-        ))
-
-
-    return get_document(
-        document_id,
-        user_id
+    documents_collection.create_index(
+        "id",
+        unique=True
     )
 
+    documents_collection.create_index(
+        [("user_id", 1), ("file_hash", 1)],
+        unique=True
+    )
 
-# Get all documents belonging to current user
+    documents_collection.create_index("user_id")
+
+    print("MongoDB Document Database Ready")
+
+
+def save_document(
+    document_id,
+    filename,
+    stored_filename,
+    total_pages,
+    total_chunks,
+    file_size,
+    file_hash,
+    user_id
+):
+
+    document = {
+        "id": document_id,
+        "user_id": user_id,
+        "filename": filename,
+        "stored_filename": stored_filename,
+        "total_pages": total_pages,
+        "total_chunks": total_chunks,
+        "file_size": file_size,
+        "file_hash": file_hash,
+        "uploaded_at": datetime.now(
+            timezone.utc
+        ).isoformat()
+    }
+
+    documents_collection.insert_one(document)
+
+    document.pop("_id", None)
+
+    return document
+
 
 def get_all_documents(user_id):
 
-    with get_connection() as conn:
+    return list(
+        documents_collection.find(
+            {"user_id": user_id},
+            {"_id": 0}
+        ).sort("uploaded_at", -1)
+    )
 
-        rows = conn.execute("""
-
-            SELECT * FROM documents
-
-            WHERE user_id = ?
-
-            ORDER BY uploaded_at DESC
-
-        """, (user_id,)).fetchall()
-
-
-        return [
-            dict(row)
-            for row in rows
-        ]
-
-
-# Get a specific document
 
 def get_document(document_id, user_id):
 
-    with get_connection() as conn:
+    return documents_collection.find_one(
+        {
+            "id": document_id,
+            "user_id": user_id
+        },
+        {"_id": 0}
+    )
 
-        row = conn.execute("""
-
-            SELECT * FROM documents
-
-            WHERE id = ?
-
-            AND user_id = ?
-
-        """, (
-
-            document_id,
-
-            user_id
-
-        )).fetchone()
-
-
-        return dict(row) if row else None
-
-
-# Detect duplicate PDF for current user
 
 def get_document_by_hash(file_hash, user_id):
 
-    with get_connection() as conn:
+    return documents_collection.find_one(
+        {
+            "file_hash": file_hash,
+            "user_id": user_id
+        },
+        {"_id": 0}
+    )
 
-        row = conn.execute("""
-
-            SELECT * FROM documents
-
-            WHERE file_hash = ?
-
-            AND user_id = ?
-
-        """, (
-
-            file_hash,
-
-            user_id
-
-        )).fetchone()
-
-
-        return dict(row) if row else None
-
-
-# Search user's documents
 
 def search_documents(query, user_id):
 
-    with get_connection() as conn:
+    return list(
+        documents_collection.find(
+            {
+                "user_id": user_id,
+                "filename": {
+                    "$regex": re.escape(query),
+                    "$options": "i"
+                }
+            },
+            {"_id": 0}
+        ).sort("uploaded_at", -1)
+    )
 
-        rows = conn.execute("""
-
-            SELECT * FROM documents
-
-            WHERE user_id = ?
-
-            AND instr(
-
-                LOWER(filename),
-
-                LOWER(?)
-
-            ) > 0
-
-            ORDER BY uploaded_at DESC
-
-        """, (
-
-            user_id,
-
-            query
-
-        )).fetchall()
-
-
-        return [
-            dict(row)
-            for row in rows
-        ]
-
-
-# Delete user's document
 
 def delete_document(document_id, user_id):
 
-    with get_connection() as conn:
+    result = documents_collection.delete_one(
+        {
+            "id": document_id,
+            "user_id": user_id
+        }
+    )
 
-        cursor = conn.execute("""
+    return result.deleted_count > 0
 
-            DELETE FROM documents
-
-            WHERE id = ?
-
-            AND user_id = ?
-
-        """, (
-
-            document_id,
-
-            user_id
-
-        ))
-
-
-        return cursor.rowcount > 0
-
-
-# Get personal library statistics
 
 def get_library_stats(user_id):
 
-    with get_connection() as conn:
+    pipeline = [
+        {
+            "$match": {
+                "user_id": user_id
+            }
+        },
+        {
+            "$group": {
+                "_id": None,
+                "total_documents": {"$sum": 1},
+                "total_pages": {"$sum": "$total_pages"},
+                "total_chunks": {"$sum": "$total_chunks"},
+                "total_storage": {"$sum": "$file_size"}
+            }
+        }
+    ]
 
-        row = conn.execute("""
+    result = next(
+        documents_collection.aggregate(pipeline),
+        None
+    )
 
-            SELECT
+    if result:
+        result.pop("_id", None)
+        return result
 
-                COUNT(*) AS total_documents,
+    return {
+        "total_documents": 0,
+        "total_pages": 0,
+        "total_chunks": 0,
+        "total_storage": 0
+    }
 
-                COALESCE(
-                    SUM(total_pages), 0
-                ) AS total_pages,
-
-                COALESCE(
-                    SUM(total_chunks), 0
-                ) AS total_chunks,
-
-                COALESCE(
-                    SUM(file_size), 0
-                ) AS total_storage
-
-            FROM documents
-
-            WHERE user_id = ?
-
-        """, (user_id,)).fetchone()
-
-
-        return dict(row)
-
-
-# Initialize database
 
 init_db()

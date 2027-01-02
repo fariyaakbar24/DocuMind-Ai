@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -369,7 +369,7 @@ function Workspace({ user, onLogout }) {
           mode,
           language,
           difficulty,
-          marks: Number(marks),
+          marks: String(marks),
           history
         })
       });
@@ -455,7 +455,7 @@ function Workspace({ user, onLogout }) {
           <h3>{pdfData.filename}</h3>
 
           <p>
-            {pdfData.total_pages} pages ·{" "}
+            {pdfData.total_pages} pages Â·{" "}
             {pdfData.total_chunks} chunks
           </p>
         </div>

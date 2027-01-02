@@ -1,18 +1,43 @@
-from sentence_transformers import SentenceTransformer
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+load_dotenv(Path(__file__).parent / ".env")
+
+client = genai.Client(
+    api_key=os.getenv("GEMINI_API_KEY")
+)
+
+MODEL = os.getenv(
+    "GEMINI_EMBEDDING_MODEL",
+    "gemini-embedding-001"
+)
 
 
-def generate_embeddings(texts):
-    embeddings = model.encode(texts)
-    return embeddings.tolist()
+def generate_embeddings(
+    texts,
+    task_type="RETRIEVAL_DOCUMENT"
+):
+    embeddings = []
 
+    for start in range(0, len(texts), 32):
 
-if __name__ == "__main__":
-    result = generate_embeddings([
-        "Artificial Intelligence",
-        "Learning from documents"
-    ])
+        batch = texts[start:start + 32]
 
-    print("Total embeddings:", len(result))
-    print("Vector dimensions:", len(result[0]))
+        response = client.models.embed_content(
+            model=MODEL,
+            contents=batch,
+            config=types.EmbedContentConfig(
+                task_type=task_type,
+                output_dimensionality=768
+            )
+        )
+
+        embeddings.extend(
+            list(item.values)
+            for item in response.embeddings
+        )
+
+    return embeddings

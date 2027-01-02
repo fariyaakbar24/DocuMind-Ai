@@ -1,177 +1,57 @@
-
-import sqlite3
 import uuid
 
-from pathlib import Path
 from datetime import datetime, timezone
-from contextlib import contextmanager
+from mongodb import users_collection
 
-
-BASE_DIR = Path(__file__).resolve().parent
-
-AUTH_DB_PATH = BASE_DIR / "users.db"
-
-
-# Database connection
-
-@contextmanager
-def get_auth_connection():
-
-    conn = sqlite3.connect(
-        str(AUTH_DB_PATH),
-        timeout=30
-    )
-
-    conn.row_factory = sqlite3.Row
-
-    try:
-
-        yield conn
-
-        conn.commit()
-
-    except Exception:
-
-        conn.rollback()
-
-        raise
-
-    finally:
-
-        conn.close()
-
-
-# Create users table
 
 def init_auth_db():
+    users_collection.create_index(
+        "email",
+        unique=True
+    )
 
-    with get_auth_connection() as conn:
+    users_collection.create_index(
+        "id",
+        unique=True
+    )
 
-        conn.execute("""
+    print("MongoDB User Database Ready")
 
-            CREATE TABLE IF NOT EXISTS users (
-
-                id TEXT PRIMARY KEY,
-
-                name TEXT NOT NULL,
-
-                email TEXT NOT NULL UNIQUE,
-
-                password_hash TEXT NOT NULL,
-
-                created_at TEXT NOT NULL
-
-            )
-
-        """)
-
-    print("User database initialized successfully.")
-
-
-# Find user by email
 
 def get_user_by_email(email):
+    return users_collection.find_one(
+        {"email": email.strip().lower()},
+        {"_id": 0}
+    )
 
-    email = email.strip().lower()
-
-    with get_auth_connection() as conn:
-
-        user = conn.execute(
-
-            "SELECT * FROM users WHERE email = ?",
-
-            (email,)
-
-        ).fetchone()
-
-        return dict(user) if user else None
-
-
-# Find user by ID
 
 def get_user_by_id(user_id):
+    return users_collection.find_one(
+        {"id": user_id},
+        {"_id": 0}
+    )
 
-    with get_auth_connection() as conn:
-
-        user = conn.execute(
-
-            "SELECT * FROM users WHERE id = ?",
-
-            (user_id,)
-
-        ).fetchone()
-
-        return dict(user) if user else None
-
-
-# Create new user
 
 def create_user(name, email, password_hash):
 
-    user_id = str(uuid.uuid4())
+    user = {
+        "id": str(uuid.uuid4()),
+        "name": name.strip(),
+        "email": email.strip().lower(),
+        "password_hash": password_hash,
+        "created_at": datetime.now(
+            timezone.utc
+        ).isoformat()
+    }
 
-    name = name.strip()
-
-    email = email.strip().lower()
-
-    created_at = datetime.now(
-        timezone.utc
-    ).isoformat()
-
-
-    with get_auth_connection() as conn:
-
-        conn.execute("""
-
-            INSERT INTO users (
-
-                id,
-
-                name,
-
-                email,
-
-                password_hash,
-
-                created_at
-
-            )
-
-            VALUES (?, ?, ?, ?, ?)
-
-        """, (
-
-            user_id,
-
-            name,
-
-            email,
-
-            password_hash,
-
-            created_at
-
-        ))
-
+    users_collection.insert_one(user)
 
     return {
-
-        "id": user_id,
-
-        "name": name,
-
-        "email": email,
-
-        "created_at": created_at
-
+        "id": user["id"],
+        "name": user["name"],
+        "email": user["email"],
+        "created_at": user["created_at"]
     }
 
 
-# Initialize database
-
 init_auth_db()
-
-
-if __name__ == "__main__":
-
-    print("Database location:", AUTH_DB_PATH)

@@ -1,3 +1,5 @@
+from urllib.parse import quote
+from pdf_storage import get_pdf, pdf_exists, delete_pdf, stream_pdf
 
 from fastapi import (
     APIRouter,
@@ -6,7 +8,7 @@ from fastapi import (
     Depends
 )
 
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 
 from database import (
     get_all_documents,
@@ -142,81 +144,43 @@ def document_details(
     )
 
 
-# Validate PDF file path
-
-def get_pdf_path(document):
-
-    file_path = (
-
-        UPLOAD_DIR / document["stored_filename"]
-
-    ).resolve()
-
-
-    if not file_path.is_relative_to(
-        UPLOAD_DIR.resolve()
-    ):
-
-        raise HTTPException(
-
-            status_code=400,
-
-            detail="Invalid file path"
-
-        )
-
-
-    return file_path
-
-
 # Open user's saved PDF
 
 @router.get("/{document_id}/file")
 def open_document(
-
     document_id: str,
-
     user: dict = Depends(get_current_user)
-
 ):
 
     document = require_owned_document(
-
         document_id,
-
         user["id"]
-
     )
 
-
-    file_path = get_pdf_path(document)
-
-
-    if not file_path.is_file():
-
+    if not pdf_exists(document_id):
         raise HTTPException(
-
             status_code=404,
-
             detail="PDF file not found"
-
         )
 
+    pdf = get_pdf(document_id)
 
-    return FileResponse(
+    try:
+        file_size = pdf.length
+    finally:
+        pdf.close()
 
-        path=str(file_path),
+    filename = quote(document["filename"], safe="")
 
+    return StreamingResponse(
+        stream_pdf(document_id),
         media_type="application/pdf",
-
-        filename=document["filename"],
-
-        content_disposition_type="inline",
-
         headers={
+            "Content-Disposition":
+                "inline; filename*=UTF-8''" + filename,
+            "Content-Length": str(file_size),
             "Cache-Control": "private, no-store"
         }
-
     )
 
 
@@ -240,7 +204,6 @@ def remove_document(
     )
 
 
-    file_path = get_pdf_path(document)
 
 
     try:
@@ -258,9 +221,7 @@ def remove_document(
 
         # Delete original PDF
 
-        if file_path.exists():
-
-            file_path.unlink()
+        delete_pdf(document_id)
 
 
         # Delete document metadata
